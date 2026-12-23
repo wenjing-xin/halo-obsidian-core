@@ -11,13 +11,48 @@ interface LabelHost {
 const FONT_SIZE = 11
 const FONT_FAMILY =
   '-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif'
-const CELL_SIZE = 90
+const CELL_WIDTH = 96
+const CELL_HEIGHT = 32
+const LABEL_PADDING = 3
+const ENTER_RADIUS = 2.2
+const EXIT_RADIUS = 1.6
+const FULL_OPACITY_RADIUS = 3.4
+
+interface LabelBox {
+  left: number
+  right: number
+  top: number
+  bottom: number
+}
+
+function intersects(a: LabelBox, b: LabelBox): boolean {
+  return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
+}
+
+function cellsFor(box: LabelBox, width: number, height: number): string[] {
+  const cells: string[] = []
+  for (
+    let col = Math.floor(Math.max(0, box.left) / CELL_WIDTH);
+    col <= Math.floor(Math.min(width, box.right) / CELL_WIDTH);
+    col++
+  ) {
+    for (
+      let row = Math.floor(Math.max(0, box.top) / CELL_HEIGHT);
+      row <= Math.floor(Math.min(height, box.bottom) / CELL_HEIGHT);
+      row++
+    ) {
+      cells.push(`${col}:${row}`)
+    }
+  }
+  return cells
+}
 
 /** Browser-shaped text avoids Sigma 4's single-page SDF atlas limit for CJK titles. */
 export class NodeLabelLayer {
   private canvas = document.createElement('canvas')
   private context: CanvasRenderingContext2D | null
   private widths = new Map<string, number>()
+  private visible = new Set<string>()
 
   constructor(
     private host: LabelHost,
@@ -48,7 +83,7 @@ export class NodeLabelLayer {
     this.host.scheduleRender()
   }
 
-  draw(keys: Iterable<string>): void {
+  draw(keys: Iterable<string>, priorityKey?: string | null): void {
     const ctx = this.context
     if (!ctx) return
     const { width, height } = this.host.getDimensions()
@@ -63,10 +98,14 @@ export class NodeLabelLayer {
     }
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
     ctx.clearRect(0, 0, width, height)
-    if (!width || !height) return
+    if (!width || !height) {
+      this.visible.clear()
+      return
+    }
     ctx.font = `normal ${FONT_SIZE}px ${FONT_FAMILY}`
     ctx.textAlign = 'center'
     ctx.textBaseline = 'top'
+    ctx.globalAlpha = 1
 
     const labels: { key: string; text: string; data: NodeDisplayData }[] = []
     for (const key of keys) {
@@ -77,16 +116,22 @@ export class NodeLabelLayer {
       }
     }
     labels.sort((a, b) => {
-      const priority =
+      const priority = Number(b.key === priorityKey) - Number(a.key === priorityKey)
+      const related =
         Number(b.data.labelVisibility === 'visible') - Number(a.data.labelVisibility === 'visible')
-      return priority || b.data.size - a.data.size || a.key.localeCompare(b.key)
+      const retained = Number(this.visible.has(b.key)) - Number(this.visible.has(a.key))
+      return (
+        priority || related || retained || b.data.size - a.data.size || a.key.localeCompare(b.key)
+      )
     })
 
-    const occupied = new Set<string>()
-    for (const { data, text } of labels) {
+    const occupied = new Map<string, LabelBox[]>()
+    const nextVisible = new Set<string>()
+    for (const { key, data, text } of labels) {
       const radius = this.host.scaleSize(data.size)
-      const forced = data.labelVisibility === 'visible'
-      if (!forced && radius < 2) continue
+      const forced = data.labelVisibility === 'visible' || key === priorityKey
+      const minimumRadius = this.visible.has(key) ? EXIT_RADIUS : ENTER_RADIUS
+      if (!forced && radius < minimumRadius) continue
       // Display coordinates are already normalized; graphToViewport would normalize twice.
       const { x, y: nodeY } = this.host.framedGraphToViewport(data)
       const y = nodeY + radius + 4
@@ -95,33 +140,39 @@ export class NodeLabelLayer {
         textWidth = ctx.measureText(text).width
         this.widths.set(text, textWidth)
       }
-      const left = x - textWidth / 2
-      const right = x + textWidth / 2
-      if (right < 0 || left > width || y > height || y + FONT_SIZE < 0) continue
-      const cells: string[] = []
-      for (
-        let col = Math.floor(Math.max(0, left) / CELL_SIZE);
-        col <= Math.floor(Math.min(width, right) / CELL_SIZE);
-        col++
-      ) {
-        for (
-          let row = Math.floor(Math.max(0, y) / (FONT_SIZE + 6));
-          row <= Math.floor(Math.min(height, y + FONT_SIZE + 4) / (FONT_SIZE + 6));
-          row++
-        ) {
-          cells.push(`${col}:${row}`)
-        }
+      const box: LabelBox = {
+        left: x - textWidth / 2 - LABEL_PADDING,
+        right: x + textWidth / 2 + LABEL_PADDING,
+        top: y - LABEL_PADDING,
+        bottom: y + FONT_SIZE + LABEL_PADDING,
       }
-      if (!forced && cells.some((cell) => occupied.has(cell))) continue
-      cells.forEach((cell) => occupied.add(cell))
+      if (box.right < 0 || box.left > width || box.top > height || box.bottom < 0) continue
+      const cells = cellsFor(box, width, height)
+      // Cells only accelerate lookup; nearby labels in the same cell can still fit.
+      if (cells.some((cell) => occupied.get(cell)?.some((other) => intersects(box, other))))
+        continue
+      for (const cell of cells) {
+        const boxes = occupied.get(cell)
+        if (boxes) boxes.push(box)
+        else occupied.set(cell, [box])
+      }
+      nextVisible.add(key)
+      const zoomOpacity = Math.min(
+        1,
+        Math.max(0, (radius - EXIT_RADIUS) / (FULL_OPACITY_RADIUS - EXIT_RADIUS)),
+      )
+      ctx.globalAlpha = forced ? 1 : zoomOpacity * zoomOpacity * (3 - 2 * zoomOpacity)
       ctx.fillStyle = data.labelColor
       ctx.fillText(text, x, y)
     }
+    ctx.globalAlpha = 1
+    this.visible = nextVisible
   }
 
   destroy(): void {
     document.fonts?.removeEventListener('loadingdone', this.onFontsLoaded)
     this.widths.clear()
+    this.visible.clear()
     this.canvas.remove()
   }
 }

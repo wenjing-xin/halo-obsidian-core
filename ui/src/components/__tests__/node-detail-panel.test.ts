@@ -15,7 +15,7 @@ vi.mock('@halo-dev/components', () => ({
   }),
   VTag: defineComponent({
     name: 'VTag',
-    props: ['theme'],
+    props: ['color', 'theme', 'variant', 'size'],
     setup:
       (_, { slots }) =>
       () =>
@@ -23,12 +23,21 @@ vi.mock('@halo-dev/components', () => ({
   }),
   VButton: defineComponent({
     name: 'VButton',
-    props: { type: String, size: String, ghost: Boolean },
+    props: {
+      color: String,
+      variant: String,
+      shape: String,
+      size: String,
+      label: String,
+    },
     emits: ['click'],
     setup:
-      (_, { slots, emit }) =>
+      (props, { slots, emit }) =>
       () =>
-        h('button', { onClick: () => emit('click') }, [slots.icon?.(), slots.default?.()]),
+        h('button', { 'aria-label': props.label, onClick: () => emit('click') }, [
+          slots.icon?.(),
+          slots.default?.(),
+        ]),
   }),
 }))
 import NodeDetailPanel from '../NodeDetailPanel.vue'
@@ -54,7 +63,13 @@ it('uses a single-line ellipsis title with the full title available and native H
   expect(title.classes()).not.toContain('break-all')
   expect(wrapper.findAllComponents({ name: 'VTag' })[0]!.text()).toBe('文章')
   const close = wrapper.findAllComponents({ name: 'VButton' })[0]!
-  expect(close.props()).toMatchObject({ size: 'xs', type: 'secondary', ghost: true })
+  expect(close.props()).toMatchObject({
+    size: 'xs',
+    color: 'neutral',
+    variant: 'ghost',
+    shape: 'circle',
+    label: '关闭详情',
+  })
   expect(close.findComponent({ name: 'IconClose' }).exists()).toBe(true)
   await wrapper.get('[aria-label="关闭详情"]').trigger('click')
   expect(wrapper.emitted('close')).toHaveLength(1)
@@ -77,7 +92,10 @@ it.each([
 
 it('shows unresolved state without article actions and hides the panel without a selection', async () => {
   const wrapper = mount(NodeDetailPanel, { props: { node: { ...node, broken: true } }, global })
-  expect(wrapper.findComponent({ name: 'VTag' }).props('theme')).toBe('danger')
+  expect(wrapper.findComponent({ name: 'VTag' }).props()).toMatchObject({
+    color: 'danger',
+    variant: 'soft',
+  })
   expect(wrapper.text()).toContain('该双链未解析')
   expect(wrapper.findAll('button')).toHaveLength(1)
   await wrapper.setProps({ node: null })

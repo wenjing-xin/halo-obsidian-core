@@ -167,7 +167,7 @@ export class ObsidianGraphElement extends LitElement {
       max-width: 100%;
       min-height: 300px;
       height: var(--obsidian-graph-height, 420px);
-      border-radius: 8px;
+      border-radius: var(--ui-radius-lg, 8px);
       overflow: hidden;
     }
     .stage {
@@ -230,7 +230,7 @@ export class ObsidianGraphElement extends LitElement {
     }
     input:focus-visible,
     select:focus-visible {
-      outline: 2px solid var(--graph-accent);
+      outline: 2px solid var(--ui-color-ring, var(--graph-accent));
       outline-offset: 2px;
     }
     .settings {
@@ -243,17 +243,18 @@ export class ObsidianGraphElement extends LitElement {
       max-height: calc(100% - 24px);
       overflow-y: auto;
       padding: 12px;
-      border: 1px solid var(--graph-tool-border);
-      border-radius: 8px;
-      background: var(--graph-bg);
-      box-shadow: 0 5px 20px #0002;
+      border: 1px solid var(--ui-color-border, var(--graph-tool-border));
+      border-radius: var(--ui-radius-lg, 8px);
+      background: var(--ui-color-surface-elevated, var(--graph-bg));
+      color: var(--ui-color-foreground, var(--graph-text));
+      box-shadow: var(--ui-shadow-lg, 0 5px 20px #0002);
       font: 12px/1.6 sans-serif;
       display: grid;
       gap: 10px;
     }
     .settings-title {
       margin: 0;
-      color: var(--graph-tool-active);
+      color: var(--ui-color-foreground, var(--graph-tool-active));
       font-size: 12px;
       font-weight: 600;
     }
@@ -265,24 +266,24 @@ export class ObsidianGraphElement extends LitElement {
     }
     input[type='checkbox'] {
       margin: 0;
-      accent-color: var(--graph-accent);
+      accent-color: var(--ui-color-primary, var(--graph-accent));
     }
     input[type='search'] {
       min-width: 0;
-      border: 1px solid #8884;
-      border-radius: 4px;
+      border: 1px solid var(--ui-color-input, #8884);
+      border-radius: var(--ui-radius-sm, 4px);
       padding: 6px;
-      background: transparent;
+      background: var(--ui-color-surface, transparent);
       color: inherit;
     }
     select {
       min-width: 0;
       max-width: 140px;
       padding: 4px 6px;
-      border: 1px solid var(--graph-tool-border);
-      border-radius: 4px;
-      background: var(--graph-bg);
-      color: var(--graph-tool-active);
+      border: 1px solid var(--ui-color-border, var(--graph-tool-border));
+      border-radius: var(--ui-radius-sm, 4px);
+      background: var(--ui-color-surface, var(--graph-bg));
+      color: var(--ui-color-foreground, var(--graph-tool-active));
       color-scheme: inherit;
     }
     .theme-hint {
@@ -475,10 +476,22 @@ export class ObsidianGraphElement extends LitElement {
     const { theme, dark } = this.displayOptions()
     const themeMode = normalizeTheme(this.theme, this.dark)
     const unavailable = this.status !== 'ready' || !this.payload || !this.renderer
+    const frameStyle = [
+      `color-scheme:${dark ? 'dark' : 'light'}`,
+      `--graph-bg:${theme.background}`,
+      `--graph-text:${theme.label}`,
+      `--graph-accent:${theme.focusNode}`,
+      `--graph-frame-border:${dark ? 'transparent' : 'var(--ui-color-border, #e2e8f0)'}`,
+      `--graph-tool-bg:var(--ui-color-surface-elevated, ${dark ? '#171717e6' : '#ffffffe6'})`,
+      `--graph-tool-border:var(--ui-color-border, ${dark ? '#ffffff1a' : '#0f172a14'})`,
+      `--graph-tool-color:var(--ui-color-foreground-muted, ${dark ? '#d1d5db' : '#6b7280'})`,
+      `--graph-tool-active:var(--ui-color-foreground, ${dark ? '#f3f4f6' : '#1f2937'})`,
+      `--graph-tool-hover:var(--ui-color-surface-hover, ${dark ? '#ffffff1a' : '#f3f4f6'})`,
+    ].join(';')
     return html`
       <div
         class="frame"
-        style=${`color-scheme:${dark ? 'dark' : 'light'};--graph-bg:${theme.background};--graph-text:${theme.label};--graph-accent:${theme.focusNode};--graph-frame-border:${dark ? 'transparent' : '#e2e8f0'};--graph-tool-bg:${dark ? '#171717e6' : '#ffffffe6'};--graph-tool-border:${dark ? '#ffffff1a' : '#0f172a14'};--graph-tool-color:${dark ? '#d1d5db' : '#6b7280'};--graph-tool-active:${dark ? '#f3f4f6' : '#1f2937'};--graph-tool-hover:${dark ? '#ffffff1a' : '#f3f4f6'}`}
+        style=${frameStyle}
         @keydown=${(event: KeyboardEvent) => {
           if (event.key === 'Escape' && this.settingsOpen) {
             this.settingsOpen = false

@@ -9,7 +9,7 @@ metadata:
     store.halo.run/app-id: app-zpu0pwze
 spec:
   enabled: true
-  requires: ">=2.27.0"
+  requires: ">=2.28.0"
   author:
     name: webjing
     website: https://auth.webjing.com

@@ -5,6 +5,7 @@ afterEach(() => {
   document.body.innerHTML = ''
   document.body.className = ''
   document.documentElement.removeAttribute('data-color-scheme')
+  document.documentElement.removeAttribute('data-theme')
   vi.unstubAllGlobals()
 })
 
@@ -42,6 +43,9 @@ it('matches the hyperlink editor inline card proportions without a colored borde
   expect(styles).toContain('width: 16px')
   expect(styles).toContain('border: 0')
   expect(styles).toContain('--halo-hyperlink-card-inline-bg-color')
+  expect(styles).toContain('--ui-color-foreground')
+  expect(styles).toContain('--obsidian-core-link-resolved-color')
+  expect(styles).not.toContain('--_link-color')
   expect(link.shadowRoot!.querySelector('.label slot')).not.toBeNull()
 })
 
@@ -62,10 +66,18 @@ it('follows comment widget theme conventions live and disconnects cleanly', asyn
   media.matches = true
   media.dispatchEvent(new Event('change'))
   expect(anchor.dataset.colorScheme).toBe('dark')
+  document.documentElement.removeAttribute('data-color-scheme')
+  document.documentElement.setAttribute('data-theme', 'light')
+  await Promise.resolve()
+  expect(anchor.dataset.colorScheme).toBe('light')
+  document.documentElement.setAttribute('data-theme', 'dark')
+  await Promise.resolve()
+  expect(anchor.dataset.colorScheme).toBe('dark')
   link.setAttribute('theme', 'light')
   expect(anchor.dataset.colorScheme).toBe('light')
   link.removeAttribute('theme')
   expect(anchor.dataset.colorScheme).toBe('dark')
+  document.documentElement.removeAttribute('data-theme')
   link.remove()
   media.matches = false
   media.dispatchEvent(new Event('change'))

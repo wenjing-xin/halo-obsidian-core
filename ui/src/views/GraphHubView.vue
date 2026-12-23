@@ -18,9 +18,9 @@ const tabs = [
       <IconGitBranch />
     </template>
   </VPageHeader>
-  <VCard class="md:m-4" :body-class="['!p-0']">
+  <VCard class="md:m-4" flush>
     <template #header>
-      <VTabbar v-model:active-id="activeTab" :items="tabs" type="outline" class="w-full" />
+      <VTabbar v-model:active-id="activeTab" :items="tabs" variant="outline" class="w-full" />
     </template>
     <KeepAlive>
       <GraphView v-if="activeTab === 'graph'" />

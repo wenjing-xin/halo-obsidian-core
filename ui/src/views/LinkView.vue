@@ -214,32 +214,32 @@ const statCards = computed(() => [
     value: summary.value?.wikilinkCount ?? '—',
     description: '已发布内容的双链索引',
     icon: IconDashboard,
-    color: 'text-gray-900',
-    background: 'bg-gray-100',
+    color: 'text-foreground',
+    background: 'bg-surface-fill',
   },
   {
     label: '已解析双链',
     value: summary.value?.resolvedCount ?? '—',
     description: '已关联到目标文章',
     icon: IconLink,
-    color: 'text-emerald-700',
-    background: 'bg-emerald-50',
+    color: 'text-success-strong',
+    background: 'bg-success-soft',
   },
   {
     label: '待修复双链',
     value: summary.value?.unresolvedCount ?? '—',
     description: '未匹配到已发布文章',
     icon: IconErrorWarning,
-    color: 'text-amber-700',
-    background: 'bg-amber-50',
+    color: 'text-warning-strong',
+    background: 'bg-warning-soft',
   },
   {
     label: '最近同步',
     value: formatDate(summary.value?.lastIndexedAt),
     description: summary.value?.reindexing ? '索引重建中' : '文章变更后自动更新',
     icon: IconRefreshLine,
-    color: 'text-gray-700',
-    background: 'bg-gray-100',
+    color: 'text-foreground-secondary',
+    background: 'bg-surface-fill',
     small: true,
   },
 ])
@@ -247,8 +247,8 @@ const statCards = computed(() => [
 
 <template>
   <div class="m-2 flex flex-col gap-4 md:m-4">
-    <VAlert v-if="error" type="error" :closable="false" :title="error" />
-    <VAlert type="info" title="如何在文章中使用双链" :closable="false">
+    <VAlert v-if="error" color="danger" :closable="false" :title="error" />
+    <VAlert color="info" title="如何在文章中使用双链" :closable="false">
       <template #description>
         <div class="flex flex-col gap-1 text-xs leading-5">
           <p class="m-0">
@@ -263,15 +263,10 @@ const statCards = computed(() => [
     </VAlert>
 
     <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-      <VCard
-        v-for="card in statCards"
-        :key="card.label"
-        class="h-full min-w-0"
-        :body-class="['!p-4']"
-      >
+      <VCard v-for="card in statCards" :key="card.label" class="h-full min-w-0" :body-class="['!p-4']">
         <div class="flex items-start justify-between gap-3">
           <div class="min-w-0">
-            <p class="m-0 text-xs font-medium text-gray-500">{{ card.label }}</p>
+            <p class="m-0 text-xs font-medium text-foreground-muted">{{ card.label }}</p>
             <p
               :class="[
                 'mb-1 mt-2 break-words font-semibold tabular-nums tracking-tight',
@@ -281,7 +276,7 @@ const statCards = computed(() => [
             >
               {{ card.value }}
             </p>
-            <p class="m-0 text-xs text-gray-400">{{ card.description }}</p>
+            <p class="m-0 text-xs text-foreground-subtle">{{ card.description }}</p>
           </div>
           <span
             :class="[
@@ -296,7 +291,7 @@ const statCards = computed(() => [
       </VCard>
     </div>
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <p class="m-0 text-xs text-gray-500" role="status">
+      <p class="m-0 text-xs text-foreground-muted" role="status">
         {{
           summary?.reindexing
             ? `重建索引中 ${summary.reindexProcessed}/${summary.reindexTotal}`
@@ -306,7 +301,8 @@ const statCards = computed(() => [
       <HasPermission :permissions="['plugin:obsidian-core:manage']">
         <VButton
           :loading="reindexing || summary?.reindexing"
-          type="secondary"
+          color="neutral"
+          variant="solid"
           size="sm"
           @click="reindex"
         >
@@ -325,7 +321,7 @@ const statCards = computed(() => [
     />
 
     <div v-if="activeTab === 'backlinks'">
-      <VCard :body-class="['!p-0']">
+      <VCard flush>
         <template #header>
           <div class="w-full px-3.5 py-3">
             <FormKit
@@ -360,7 +356,7 @@ const statCards = computed(() => [
 
           <template v-else>
             <section class="mt-3.5">
-              <h4 class="mb-2 mt-0 px-4 text-[13px] font-normal text-gray-600">
+              <h4 class="mb-2 mt-0 px-4 text-[13px] font-normal text-foreground-secondary">
                 反向链接（{{ backlinks.length }}）
               </h4>
               <PostRelationList
@@ -370,7 +366,7 @@ const statCards = computed(() => [
               />
             </section>
             <section class="mt-3.5">
-              <h4 class="mb-2 mt-0 px-4 text-[13px] font-normal text-gray-600">
+              <h4 class="mb-2 mt-0 px-4 text-[13px] font-normal text-foreground-secondary">
                 出链（{{ outgoingLinks.length }}）
               </h4>
               <PostRelationList
@@ -380,7 +376,7 @@ const statCards = computed(() => [
               />
             </section>
             <section v-if="selectedBroken.length" class="mt-3.5">
-              <h4 class="mb-2 mt-0 px-4 text-[13px] font-normal text-gray-600">
+              <h4 class="mb-2 mt-0 px-4 text-[13px] font-normal text-foreground-secondary">
                 未解析（{{ selectedBroken.length }}）
               </h4>
               <BrokenLinksTable :items="selectedBroken" />
@@ -393,11 +389,11 @@ const statCards = computed(() => [
     <div v-else>
       <VAlert
         v-if="unresolved.length"
-        type="warning"
+        color="warning"
         :closable="false"
         title="以下关联尚未解析到目标文章，请检查目标是否已发布或已删除"
       />
-      <VCard class="mt-3" :body-class="['!p-0']">
+      <VCard class="mt-3" flush>
         <BrokenLinksTable :items="unresolved" :loading="unresolvedLoading" />
       </VCard>
     </div>

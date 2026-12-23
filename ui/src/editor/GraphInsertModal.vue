@@ -33,6 +33,13 @@
     (e: 'confirm', attrs: GraphAttrs): void
   }>()
 
+  const modalVisible = computed({
+    get: () => props.visible,
+    set: (value: boolean) => {
+      if (!value) emit('close')
+    },
+  })
+
   const mode = ref<'full' | 'local' | 'nodes'>('full')
   const post = ref('')
   const nodes = ref('')
@@ -145,7 +152,7 @@
 </script>
 
 <template>
-  <VModal :visible="visible" :width="520" title="关系图谱" @close="emit('close')">
+  <VModal v-model:visible="modalVisible" :width="520" title="关系图谱">
     <div class="graph-modal">
       <div class="graph-modal__field">
         <label class="graph-modal__label">展示模式</label>
@@ -211,62 +218,69 @@
       <p class="graph-modal__meta">
         默认满宽 × 420px，最小 320 × 300px；窄屏自动贴合内容区域。插入后可拖动边缘或直接输入尺寸。
       </p>
-      <VAlert v-if="!valid" type="info" :closable="false" title="请选择中心文章或至少一篇局部图谱文章" />
+      <VAlert
+        v-if="!valid"
+        color="info"
+        :closable="false"
+        title="请选择中心文章或至少一篇局部图谱文章"
+      />
     </div>
     <template #footer class="flex justify-end">
       <VSpace>
         <VButton @click="emit('close')">取消</VButton>
-        <VButton type="secondary" :disabled="!valid" @click="confirm">确定</VButton>
+        <VButton color="neutral" variant="solid" :disabled="!valid" @click="confirm">确定</VButton>
       </VSpace>
     </template>
   </VModal>
 </template>
 
 <style scoped>
-.graph-modal {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
+@layer halo-plugins.obsidian-core {
+  .graph-modal {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
 
-.graph-modal__label {
-  display: block;
-  margin-bottom: 6px;
-  font-size: 13px;
-  color: var(--color-text-2, #4b5563);
-}
+  .graph-modal__label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 13px;
+    color: var(--ui-color-foreground-secondary);
+  }
 
-.graph-modal__label--inline {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-  cursor: pointer;
-}
+  .graph-modal__label--inline {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    cursor: pointer;
+  }
 
-.graph-modal__meta {
-  margin: 6px 0 0;
-  font-size: 12px;
-  color: var(--color-text-3, #9ca3af);
-}
+  .graph-modal__meta {
+    margin: 6px 0 0;
+    font-size: 12px;
+    color: var(--ui-color-foreground-muted);
+  }
 
-.graph-modal__results {
-  list-style: none;
-  margin: 6px 0 0;
-  padding: 0;
-  max-height: 180px;
-  overflow-y: auto;
-  border: 1px solid var(--color-border, #e5e7eb);
-  border-radius: 6px;
-}
+  .graph-modal__results {
+    list-style: none;
+    margin: 6px 0 0;
+    padding: 0;
+    max-height: 180px;
+    overflow-y: auto;
+    border: 1px solid var(--ui-color-border);
+    border-radius: var(--ui-radius);
+  }
 
-.graph-modal__results li {
-  padding: 8px 10px;
-  font-size: 13px;
-  cursor: pointer;
-}
+  .graph-modal__results li {
+    padding: 8px 10px;
+    font-size: 13px;
+    cursor: pointer;
+  }
 
-.graph-modal__results li:hover {
-  background: var(--color-bg-3, #f4f4f6);
+  .graph-modal__results li:hover {
+    background: var(--ui-color-surface-hover);
+  }
 }
 </style>

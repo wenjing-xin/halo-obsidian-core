@@ -16,6 +16,12 @@ const emit = defineEmits<{
 
 const loading = ref(false)
 const items = ref<BacklinkItem[]>([])
+const visible = computed({
+  get: () => Boolean(props.postName),
+  set: (value: boolean) => {
+    if (!value) emit('close')
+  },
+})
 const rows = computed<RelationPostRow[]>(() =>
   items.value.map((item) => ({
     key: item.sourcePostName,
@@ -46,7 +52,7 @@ onMounted(load)
 </script>
 
 <template>
-  <VModal :visible="!!postName" :width="560" title="反向链接" @close="emit('close')">
+  <VModal v-model:visible="visible" :width="560" title="反向链接">
     <div class="backlinks">
       <p v-if="postTitle" class="backlinks__subject">「{{ postTitle }}」的被链接文章</p>
       <VLoading v-if="loading" />
@@ -68,9 +74,11 @@ onMounted(load)
 </template>
 
 <style scoped>
-.backlinks__subject {
-  margin: 0 0 12px;
-  font-size: 13px;
-  color: var(--color-text-2, #4b5563);
+@layer halo-plugins.obsidian-core {
+  .backlinks__subject {
+    margin: 0 0 12px;
+    font-size: 13px;
+    color: var(--ui-color-foreground-secondary);
+  }
 }
 </style>

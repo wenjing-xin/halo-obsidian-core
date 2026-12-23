@@ -44,7 +44,7 @@ export const graphActionStyles = css`
     border: 1px solid var(--graph-tool-border);
     border-radius: 999px;
     background: var(--graph-tool-bg);
-    box-shadow: 0 2px 8px #0000000d;
+    box-shadow: var(--ui-shadow-md, 0 2px 8px #0000000d);
   }
   .controls-main {
     top: 12px;
@@ -82,7 +82,7 @@ export const graphActionStyles = css`
     background: var(--graph-tool-hover);
   }
   .graph-action-icon:focus-visible {
-    outline: 2px solid var(--graph-accent);
+    outline: 2px solid var(--ui-color-ring, var(--graph-accent));
     outline-offset: 2px;
   }
   .graph-action-icon:disabled {
@@ -95,7 +95,7 @@ export const graphActionStyles = css`
     fill: currentColor;
   }
   .graph-action-icon[aria-busy='true'] svg {
-    animation: graph-action-spin 1s linear infinite;
+    animation: obsidian-core-graph-action-spin 1s linear infinite;
   }
   .graph-action-tooltip {
     position: absolute;
@@ -117,7 +117,7 @@ export const graphActionStyles = css`
     visibility: visible;
     opacity: 1;
   }
-  @keyframes graph-action-spin {
+  @keyframes obsidian-core-graph-action-spin {
     to {
       transform: rotate(360deg);
     }

@@ -25,6 +25,11 @@ vi.mock('@halo-dev/components', () => {
       () =>
         h('button', slots.default?.()),
   })
+  const statusDot = defineComponent({
+    name: 'VStatusDot',
+    props: ['color', 'state', 'text', 'size'],
+    setup: (props) => () => h('span', { 'data-color': props.color }),
+  })
   return {
     VEntity: box,
     VEntityContainer: box,
@@ -32,7 +37,7 @@ vi.mock('@halo-dev/components', () => {
     VDropdownItem: button,
     VLoading: box,
     VEmpty: box,
-    VStatusDot: box,
+    VStatusDot: statusDot,
     IconExternalLinkLine: box,
     Toast: { success: vi.fn(), error: vi.fn() },
   }
@@ -55,6 +60,7 @@ it('uses native title routing and dropdowns for relation rows', async () => {
     global: { directives: { tooltip: () => {} } },
   })
   expect(wrapper.text()).toContain('未解析目标：Missing')
+  expect(wrapper.findComponent({ name: 'VStatusDot' }).props('color')).toBe('warning')
   expect(wrapper.findComponent({ name: 'VEntityField' }).props('route')).toEqual({
     name: 'PostEditor',
     query: { name: 'source' },

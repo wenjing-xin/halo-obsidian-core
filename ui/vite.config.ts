@@ -7,6 +7,8 @@ import UnoCSS from 'unocss/vite'
 // For more info,
 // please see https://github.com/halo-dev/halo/tree/main/ui/packages/ui-plugin-bundler-kit
 export default viteConfig({
+  format: 'esm',
+  targetHaloVersion: '2.28.0',
   vite: {
     plugins: [UnoCSS(), Icons({ compiler: 'vue3' })],
     resolve: {

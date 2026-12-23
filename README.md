@@ -4,9 +4,9 @@
 
 **Halo 知链**（`obsidian-core`）是一款 Halo 双链与知识图谱插件。通过文章关联、反向链接和可交互图谱，把分散的内容组织成可以浏览、追溯的知识网络，适合个人笔记、技术博客与专题知识库。
 
-> 需要 Halo **2.27.0 及以上版本**。图谱交互参考 Obsidian 的图谱视图；本项目是独立的 Halo 插件，并非 Obsidian 官方产品。
+> 需要 Halo **2.28.0 及以上版本**。图谱交互参考 Obsidian 的图谱视图；本项目是独立的 Halo 插件，并非 Obsidian 官方产品。
 
-在线文档：[Halo 知链使用文档](https://auth.webjing.com/docs/halo-obsidian-core/getting-started) · [双链标签](https://auth.webjing.com/docs/halo-obsidian-core/wikilink-tags) · [主题适配](https://auth.webjing.com/docs/halo-obsidian-core/theme-integration)
+在线文档：[Halo 知链使用文档](https://auth.webjing.com/docs/halo-obsidian-core/getting-started) · [双链标签](https://auth.webjing.com/docs/halo-obsidian-core/wikilink-tags) · [主题适配](https://auth.webjing.com/docs/halo-obsidian-core/theme-integration) · [Halo 2.28 插件适配指南](https://github.com/wenjing-xin/halo-obsidian-core/blob/main/docs/halo-2.28-plugin-adaptation.md)
 
 ## 功能
 

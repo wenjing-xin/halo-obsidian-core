@@ -51,7 +51,9 @@ it('adds a non-interactive light frame border that tracks live theme changes', a
   const el = await mount()
   await el.updateComplete
   const frame = el.shadowRoot!.querySelector('.frame')!
-  expect(frame.getAttribute('style')).toContain('--graph-frame-border:#e2e8f0')
+  expect(frame.getAttribute('style')).toContain(
+    '--graph-frame-border:var(--ui-color-border, #e2e8f0)',
+  )
   const styles = ObsidianGraphElement.styles.toString()
   expect(styles).toContain('.frame::after')
   expect(styles).toContain(
@@ -65,7 +67,9 @@ it('adds a non-interactive light frame border that tracks live theme changes', a
   )
   document.body.className = 'light'
   await vi.waitFor(() =>
-    expect(frame.getAttribute('style')).toContain('--graph-frame-border:#e2e8f0'),
+    expect(frame.getAttribute('style')).toContain(
+      '--graph-frame-border:var(--ui-color-border, #e2e8f0)',
+    ),
   )
   expect(fetchMock).toHaveBeenCalledTimes(requests)
 })
@@ -269,7 +273,7 @@ it('adapts toolbar colors in dark mode and permits retry after failure', async (
   const el = await mount({ theme: 'dark' })
   await el.updateComplete
   expect(el.shadowRoot?.querySelector('.frame')?.getAttribute('style')).toContain(
-    '--graph-tool-color:#d1d5db',
+    '--graph-tool-color:var(--ui-color-foreground-muted, #d1d5db)',
   )
   fetchMock.mockResolvedValueOnce({ status: 403, ok: false })
   el.shadowRoot!.querySelector<HTMLButtonElement>('[aria-label="刷新图谱"]')!.click()

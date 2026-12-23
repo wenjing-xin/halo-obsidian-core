@@ -17,9 +17,9 @@ export class ObsidianCoreLinkElement extends HTMLElement {
     style.textContent = `
       :host { display: inline-block; max-width: 100%; vertical-align: middle; line-height: 1.5; }
       a {
-        --_link-color: var(--obsidian-link-color, var(--halo-hyperlink-card-inline-title-color, #18181b));
-        --_link-bg: var(--obsidian-link-bg, var(--halo-hyperlink-card-inline-bg-color, #f4f4f5));
-        --_link-hover-bg: var(--obsidian-link-hover-bg, var(--halo-hyperlink-card-inline-hover-bg-color, #e4e4e7));
+        --obsidian-core-link-resolved-color: var(--obsidian-link-color, var(--halo-hyperlink-card-inline-title-color, var(--ui-color-foreground, #18181b)));
+        --obsidian-core-link-resolved-bg: var(--obsidian-link-bg, var(--halo-hyperlink-card-inline-bg-color, var(--ui-color-surface-subtle, #f4f4f5)));
+        --obsidian-core-link-resolved-hover-bg: var(--obsidian-link-hover-bg, var(--halo-hyperlink-card-inline-hover-bg-color, var(--ui-color-surface-hover, #e4e4e7)));
         box-sizing: border-box;
         display: inline-flex;
         align-items: center;
@@ -28,9 +28,9 @@ export class ObsidianCoreLinkElement extends HTMLElement {
         padding: 2px 6px;
         margin-inline: 4px;
         border: 0;
-        border-radius: 4px;
-        color: var(--_link-color);
-        background: var(--_link-bg);
+        border-radius: var(--ui-radius-sm, 4px);
+        color: var(--obsidian-core-link-resolved-color);
+        background: var(--obsidian-core-link-resolved-bg);
         font: inherit;
         font-size: 90%;
         font-weight: 400;
@@ -53,15 +53,15 @@ export class ObsidianCoreLinkElement extends HTMLElement {
         background: currentColor;
         mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2' stroke-linecap='round' d='m10 13 4-4m-5 6-2 2a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0m2 2 2-2a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0'/%3E%3C/svg%3E") center / contain no-repeat;
       }
-      a:hover { background: var(--_link-hover-bg); text-decoration: none; }
-      a:focus-visible { outline: 2px solid var(--_link-color); outline-offset: 3px; }
+      a:hover { background: var(--obsidian-core-link-resolved-hover-bg); text-decoration: none; }
+      a:focus-visible { outline: 2px solid var(--obsidian-core-link-resolved-color); outline-offset: 3px; }
       a[data-color-scheme="dark"] {
-        --_link-color: var(--obsidian-link-color, var(--halo-hyperlink-card-inline-title-color, #f4f4f5));
-        --_link-bg: var(--obsidian-link-bg, var(--halo-hyperlink-card-inline-bg-color, #3f3f46));
-        --_link-hover-bg: var(--obsidian-link-hover-bg, var(--halo-hyperlink-card-inline-hover-bg-color, #52525b));
+        --obsidian-core-link-resolved-color: var(--obsidian-link-color, var(--halo-hyperlink-card-inline-title-color, var(--ui-color-foreground, #f4f4f5)));
+        --obsidian-core-link-resolved-bg: var(--obsidian-link-bg, var(--halo-hyperlink-card-inline-bg-color, var(--ui-color-surface-subtle, #3f3f46)));
+        --obsidian-core-link-resolved-hover-bg: var(--obsidian-link-hover-bg, var(--halo-hyperlink-card-inline-hover-bg-color, var(--ui-color-surface-hover, #52525b)));
       }
       a[aria-disabled="true"] { opacity: 0.65; cursor: default; }
-      a[aria-disabled="true"]:hover { background: var(--_link-bg); }
+      a[aria-disabled="true"]:hover { background: var(--obsidian-core-link-resolved-bg); }
       @media (prefers-reduced-motion: reduce) { a { transition: none; } }
     `
     const text = document.createElement('span')

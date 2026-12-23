@@ -30,19 +30,24 @@ const hasActions = computed(() => props.node?.type === 'post' && !props.node?.br
   >
     <template #header>
       <div class="flex min-w-0 w-full items-center gap-2 px-3 py-2.5">
-        <VTag :theme="node.broken ? 'danger' : 'default'" class="!cursor-default">
+        <VTag
+          :color="node.broken ? 'danger' : 'primary'"
+          variant="soft"
+          size="sm"
+          class="!cursor-default"
+        >
           {{ typeLabel[node.type] ?? node.type }}
         </VTag>
         <h3 class="m-0 min-w-0 flex-1 truncate text-sm font-semibold leading-5" :title="node.title">
           {{ node.title }}
         </h3>
         <VButton
-          v-tooltip="'关闭详情'"
-          type="secondary"
+          label="关闭详情"
+          color="neutral"
+          variant="ghost"
           size="xs"
-          ghost
-          aria-label="关闭详情"
-          class="!h-7 !w-7 flex-none !p-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+          shape="circle"
+          class="flex-none"
           @click="emit('close')"
         >
           <template #icon>
@@ -54,28 +59,32 @@ const hasActions = computed(() => props.node?.type === 'post' && !props.node?.br
 
     <div class="flex flex-col gap-2 text-[13px]">
       <div class="flex items-baseline gap-2">
-        <span class="w-11 flex-none text-xs text-gray-400">连接数</span>
-        <span>{{ node.degree }}</span>
+        <span class="w-11 flex-none text-xs text-foreground-muted">连接数</span>
+        <span class="min-w-0 text-foreground">{{ node.degree }}</span>
       </div>
 
       <template v-if="node.type === 'post'">
         <div v-if="node.categories.length" class="flex items-baseline gap-2">
-          <span class="w-11 flex-none text-xs text-gray-400">分类</span>
+          <span class="w-11 flex-none text-xs text-foreground-muted">分类</span>
           <span class="flex flex-wrap gap-1">
-            <VTag v-for="cat in node.categories" :key="cat">{{ cat }}</VTag>
+            <VTag v-for="cat in node.categories" :key="cat" size="sm" variant="outline">
+              {{ cat }}
+            </VTag>
           </span>
         </div>
         <div v-if="node.tags.length" class="flex items-baseline gap-2">
-          <span class="w-11 flex-none text-xs text-gray-400">标签</span>
+          <span class="w-11 flex-none text-xs text-foreground-muted">标签</span>
           <span class="flex flex-wrap gap-1">
-            <VTag v-for="tag in node.tags" :key="tag">{{ tag }}</VTag>
+            <VTag v-for="tag in node.tags" :key="tag" size="sm" variant="outline">
+              {{ tag }}
+            </VTag>
           </span>
         </div>
       </template>
 
       <p
         v-if="node.broken"
-        class="m-0 rounded-md bg-[#ff8f8f]/10 p-2 text-xs leading-5 text-[#e05a5a]"
+        class="m-0 rounded-base bg-danger-soft p-2 text-xs leading-5 text-danger-strong"
       >
         该双链未解析到任何文章，请检查标题或创建对应文章。
       </p>

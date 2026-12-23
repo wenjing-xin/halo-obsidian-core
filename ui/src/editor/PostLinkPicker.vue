@@ -68,7 +68,7 @@ onBeforeUnmount(() => { generation++; clearTimeout(timer) })
   <section class="post-link-picker" role="dialog" aria-label="插入文章关联" @keydown="onKeydown">
     <header class="post-link-picker__header">
       <div><strong>插入文章关联</strong><p>选择已发布文章，在当前位置创建双链</p></div>
-      <VButton size="sm" aria-label="关闭文章选择器" @click="emit('close')"><template #icon><IconClose /></template></VButton>
+      <VButton size="sm" label="关闭文章选择器" variant="ghost" @click="emit('close')"><template #icon><IconClose /></template></VButton>
     </header>
     <div class="post-link-picker__search">
       <input ref="input" v-model="keyword" type="search" aria-label="搜索关联文章" placeholder="搜索文章标题…" role="combobox" aria-controls="obsidian-post-options" :aria-expanded="results.length > 0" :aria-activedescendant="results[active] ? `obsidian-option-${active}` : undefined" autocomplete="off" />
@@ -92,20 +92,95 @@ onBeforeUnmount(() => { generation++; clearTimeout(timer) })
 </template>
 
 <style scoped>
-.post-link-picker { display:flex; flex-direction:column; width:100%; max-height:inherit; overflow:hidden; border:1px solid #e5e7eb; border-radius:10px; background:#fff; color:#374151; box-shadow:0 12px 35px #11182724; font-size:13px; }
-.post-link-picker__header { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 14px 8px; }
-.post-link-picker__header p { margin:4px 0 0; color:#6b7280; font-size:12px; }
-.post-link-picker__search { padding:0 12px 10px; }
-input { box-sizing:border-box; width:100%; padding:8px 10px; border:1px solid #d1d5db; border-radius:6px; font:inherit; color:inherit; background:transparent; }
-input:focus { outline:2px solid #0f766e40; border-color:#0f766e; }
-.post-link-picker__results { min-height:0; overflow:auto; max-height:280px; border-top:1px solid #f3f4f6; }
-.post-link-picker__icon { flex-shrink:0; width:18px; height:18px; color:#0f766e; }
-.post-link-picker__badge { font-size:11px; padding:2px 6px; border-radius:4px; background:#f0fdfa; color:#0f766e; white-space:nowrap; }
-.post-link-picker__error { padding:18px; }
-footer { padding:9px 12px; border-top:1px solid #f3f4f6; color:#9ca3af; font-size:11px; }
-:deep(.entity-field-wrapper) { max-width:100%; }
-:deep(.entity-start-wrapper) { max-width:0; }
-:deep(.entity-start) { gap:10px; }
-:deep(.entity-end-wrapper) { width:48px; padding-left:0; }
-@media(max-width:480px) { .post-link-picker__header p { font-size:11px; } }
+@layer halo-plugins.obsidian-core {
+  .post-link-picker {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-height: inherit;
+    overflow: hidden;
+    border: 1px solid var(--ui-color-border);
+    border-radius: var(--ui-radius-lg);
+    background: var(--ui-color-surface-elevated);
+    color: var(--ui-color-foreground);
+    box-shadow: var(--ui-shadow-lg);
+    font-size: 13px;
+  }
+  .post-link-picker__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 14px 8px;
+  }
+  .post-link-picker__header p {
+    margin: 4px 0 0;
+    color: var(--ui-color-foreground-muted);
+    font-size: 12px;
+  }
+  .post-link-picker__search {
+    padding: 0 12px 10px;
+  }
+  input {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--ui-color-input);
+    border-radius: var(--ui-radius);
+    font: inherit;
+    color: inherit;
+    background: var(--ui-color-surface);
+  }
+  input:focus {
+    outline: 2px solid var(--ui-color-primary-soft);
+    border-color: var(--ui-color-primary);
+  }
+  .post-link-picker__results {
+    min-height: 0;
+    overflow: auto;
+    max-height: 280px;
+    border-top: 1px solid var(--ui-color-border);
+  }
+  .post-link-picker__icon {
+    flex-shrink: 0;
+    width: 18px;
+    height: 18px;
+    color: var(--ui-color-primary-strong);
+  }
+  .post-link-picker__badge {
+    font-size: 11px;
+    padding: 2px 6px;
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-color-primary-soft);
+    color: var(--ui-color-primary-strong);
+    white-space: nowrap;
+  }
+  .post-link-picker__error {
+    padding: 18px;
+  }
+  footer {
+    padding: 9px 12px;
+    border-top: 1px solid var(--ui-color-border);
+    color: var(--ui-color-foreground-subtle);
+    font-size: 11px;
+  }
+  :deep(.entity-field-wrapper) {
+    max-width: 100%;
+  }
+  :deep(.entity-start-wrapper) {
+    max-width: 0;
+  }
+  :deep(.entity-start) {
+    gap: 10px;
+  }
+  :deep(.entity-end-wrapper) {
+    width: 48px;
+    padding-left: 0;
+  }
+  @media (max-width: 480px) {
+    .post-link-picker__header p {
+      font-size: 11px;
+    }
+  }
+}
 </style>

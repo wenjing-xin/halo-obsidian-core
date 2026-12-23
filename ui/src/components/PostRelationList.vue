@@ -75,7 +75,7 @@ async function copyTarget(row: RelationPostRow) {
           <template v-if="selectable" #title>
             <button
               type="button"
-              class="text-left text-sm font-medium text-gray-900 hover:text-gray-600"
+              class="text-left text-sm font-medium text-foreground hover:text-primary-strong"
               @click="emit('select', row)"
             >
               {{ row.title }}
@@ -89,13 +89,13 @@ async function copyTarget(row: RelationPostRow) {
               target="_blank"
               rel="noopener noreferrer"
               aria-label="查看文章"
-              class="ml-2 text-gray-500 opacity-60 transition-opacity hover:text-gray-900 group-hover:opacity-100"
+              class="ml-2 text-foreground-muted opacity-60 transition-opacity hover:text-foreground group-hover:opacity-100"
               ><IconExternalLinkLine class="h-3.5 w-3.5"
             /></a>
           </template>
           <template #description>
-            <div class="flex min-w-0 flex-col gap-1.5 text-xs text-gray-500">
-              <span v-if="row.targetTitle" class="text-amber-700"
+            <div class="flex min-w-0 flex-col gap-1.5 text-xs text-foreground-muted">
+              <span v-if="row.targetTitle" class="text-warning-strong"
                 >未解析目标：{{ row.targetTitle }}</span
               >
               <span v-if="row.snippet" class="relation-snippet">{{ row.snippet }}</span>
@@ -108,7 +108,8 @@ async function copyTarget(row: RelationPostRow) {
         <VEntityField
           ><template #description
             ><VStatusDot
-              :state="row.status === 'broken' ? 'warning' : 'success'"
+              :color="row.status === 'broken' ? 'warning' : 'success'"
+              size="sm"
               :text="statusLabels[row.status]" /></template
         ></VEntityField>
       </template>
@@ -132,44 +133,46 @@ async function copyTarget(row: RelationPostRow) {
 </template>
 
 <style scoped>
-.post-relation-list :deep(table) {
-  table-layout: fixed;
-}
-.post-relation-list :deep(.entity-start-wrapper) {
-  width: auto;
-  min-width: 0;
-}
-.post-relation-list :deep(.entity-end-wrapper) {
-  width: 136px;
-}
-.post-relation-list :deep(.entity-start) {
-  min-width: 0;
-}
-.post-relation-list :deep(.entity-field-wrapper) {
-  min-width: 0;
-  max-width: 100% !important;
-}
-.post-relation-list :deep(.entity-field-title-body) {
-  min-width: 0;
-}
-.relation-snippet {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-@media (max-width: 640px) {
-  .post-relation-list :deep(.entity-end-wrapper) {
-    width: 124px;
+@layer halo-plugins.obsidian-core {
+  .post-relation-list :deep(table) {
+    table-layout: fixed;
   }
-  .post-relation-list :deep(.entity-end) {
-    gap: 10px;
+  .post-relation-list :deep(.entity-start-wrapper) {
+    width: auto;
+    min-width: 0;
   }
-  .post-relation-list :deep(.entity-start-wrapper),
   .post-relation-list :deep(.entity-end-wrapper) {
-    padding: 12px;
+    width: 136px;
+  }
+  .post-relation-list :deep(.entity-start) {
+    min-width: 0;
+  }
+  .post-relation-list :deep(.entity-field-wrapper) {
+    min-width: 0;
+    max-width: 100% !important;
+  }
+  .post-relation-list :deep(.entity-field-title-body) {
+    min-width: 0;
+  }
+  .relation-snippet {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  @media (max-width: 640px) {
+    .post-relation-list :deep(.entity-end-wrapper) {
+      width: 124px;
+    }
+    .post-relation-list :deep(.entity-end) {
+      gap: 10px;
+    }
+    .post-relation-list :deep(.entity-start-wrapper),
+    .post-relation-list :deep(.entity-end-wrapper) {
+      padding: 12px;
+    }
   }
 }
 </style>

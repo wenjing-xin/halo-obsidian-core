@@ -142,10 +142,10 @@ function setAlign(value: 'left' | 'center' | 'right') {
 
 function alignBtnClass(option: 'left' | 'center' | 'right') {
   return [
-    'flex h-6 w-6 cursor-pointer items-center justify-center rounded-[5px] border-0 text-gray-400 transition-colors',
+    'flex h-6 w-6 cursor-pointer items-center justify-center rounded-sm border-0 text-foreground-subtle transition-colors',
     align.value === option
-      ? 'bg-[rgba(124,184,255,0.25)] text-[#7cb8ff]'
-      : 'bg-transparent hover:bg-white/10 hover:text-gray-200',
+      ? 'bg-primary-soft text-primary-strong'
+      : 'bg-transparent hover:bg-surface-hover hover:text-foreground',
   ]
 }
 
@@ -235,7 +235,7 @@ function closeConfig() {
             </button>
           </div>
           <VButton size="sm" @click="modalVisible = true">配置</VButton>
-          <VButton size="sm" type="danger" @click="props.deleteNode()">删除</VButton>
+          <VButton size="sm" color="danger" @click="props.deleteNode()">删除</VButton>
         </template>
         <ObsidianGraphCanvas
           v-if="payload && !isEmpty && !loadError"
@@ -244,7 +244,7 @@ function closeConfig() {
         />
         <div
           v-if="loading || loadError || isEmpty || currentPostPending"
-          class="absolute inset-0 flex items-center justify-center bg-slate-400/[0.08] p-6 text-center text-[13px] text-gray-400"
+          class="absolute inset-0 flex items-center justify-center bg-surface-subtle p-6 text-center text-[13px] text-foreground-muted"
         >
           <span v-if="loading">图谱加载中…</span>
           <span v-else-if="loadError">图谱加载失败：{{ loadError }}</span>
@@ -255,7 +255,7 @@ function closeConfig() {
         </div>
       </GraphResizeFrame>
     </div>
-    <p class="mx-0.5 my-1.5 truncate text-xs text-gray-400">关系图谱 · {{ summary }}</p>
+    <p class="mx-0.5 my-1.5 truncate text-xs text-foreground-muted">关系图谱 · {{ summary }}</p>
     <GraphInsertModal
       :visible="modalVisible"
       :initial="props.node?.attrs"

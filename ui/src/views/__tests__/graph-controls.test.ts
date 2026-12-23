@@ -23,6 +23,15 @@ vi.mock('@halo-dev/components', () => {
       () =>
         h('div', [slots.header?.(), slots.default?.()]),
   })
+  const segmented = defineComponent({
+    name: 'VSegmentedControl',
+    props: ['modelValue', 'options'],
+    emits: ['update:modelValue'],
+    setup:
+      (_, { slots }) =>
+      () =>
+        h('div', slots.default?.()),
+  })
   return {
     VButton: button,
     IconRefreshLine: icon,
@@ -31,13 +40,16 @@ vi.mock('@halo-dev/components', () => {
     VLoading: box,
     VModal: box,
     VSwitch: box,
+    VSegmentedControl: segmented,
   }
 })
 vi.mock('../../components/ObsidianGraphCanvas.vue', () => ({
   default: defineComponent({
-    setup(_, { expose }) {
+    name: 'ObsidianGraphCanvas',
+    props: { dark: Boolean },
+    setup(props, { expose }) {
       expose({ replay: calls.replay })
-      return () => h('div')
+      return () => h('div', { 'data-graph-dark': String(props.dark) })
     },
   }),
 }))
@@ -54,6 +66,9 @@ import GraphView from '../GraphView.vue'
 let wrapper: ReturnType<typeof mount>
 afterEach(() => {
   wrapper?.unmount()
+  document.documentElement.removeAttribute('data-theme')
+  document.body.className = ''
+  document.body.innerHTML = ''
   vi.clearAllMocks()
 })
 it('starts collapsed and exposes uniformly sized standalone icon actions', async () => {
@@ -99,4 +114,23 @@ it('only refreshes the graph for read-only users without calling the indexing en
   await wrapper.get('[aria-label="刷新图谱"]').trigger('click')
   await flushPromises()
   expect(calls.reindex).not.toHaveBeenCalled()
+})
+
+it('follows the Halo host appearance while allowing an explicit graph theme', async () => {
+  document.documentElement.setAttribute('data-theme', 'dark')
+  wrapper = mount(GraphView, {
+    attachTo: document.body,
+    global: { stubs: { FormKit: true }, directives: { tooltip: () => {} } },
+  })
+  await flushPromises()
+  const canvas = () => wrapper.findComponent({ name: 'ObsidianGraphCanvas' })
+  expect(canvas().props('dark')).toBe(true)
+
+  document.documentElement.setAttribute('data-theme', 'light')
+  await vi.waitFor(() => expect(canvas().props('dark')).toBe(false))
+
+  await wrapper.get('[aria-label="图谱设置"]').trigger('click')
+  wrapper.findComponent({ name: 'VSegmentedControl' }).vm.$emit('update:modelValue', 'dark')
+  await flushPromises()
+  expect(canvas().props('dark')).toBe(true)
 })

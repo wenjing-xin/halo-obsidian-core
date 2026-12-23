@@ -12,6 +12,7 @@ bin/
 
 ### Node
 node_modules/
+.pnpm-store/
 .eslintcache
 *.tsbuildinfo
 coverage/

@@ -1,5 +1,13 @@
 <script setup lang="ts">
-  import { IconRefreshLine, VAlert, VEmpty, VLoading, VModal, VSwitch } from '@halo-dev/components'
+  import {
+    IconRefreshLine,
+    VAlert,
+    VEmpty,
+    VLoading,
+    VModal,
+    VSegmentedControl,
+    VSwitch,
+  } from '@halo-dev/components'
   import WandMagicSparklesIcon from '~icons/ri/magic-line'
   import IconSettingsLine from '~icons/ri/settings-3-line'
   import IconFullscreenLine from '~icons/ri/fullscreen-line'
@@ -21,7 +29,14 @@
   import NodeDetailPanel from '../components/NodeDetailPanel.vue'
   import BacklinksModal from '../components/BacklinksModal.vue'
   import type { GraphNode, GraphPayload } from '../shared/graph-renderer/types'
+  import {
+    observeGraphTheme,
+    resolveDark,
+    systemPrefersDark,
+    type ThemeMode,
+  } from '../shared/graph-renderer/theme-controller'
 
+  const themeRoot = ref<HTMLElement | null>(null)
   const canvasRef = ref<InstanceType<typeof ObsidianGraphCanvas> | null>(null)
   const modalCanvasRef = ref<InstanceType<typeof ObsidianGraphCanvas> | null>(null)
 
@@ -48,7 +63,7 @@
   })
 
   const visual = reactive({
-    dark: false,
+    theme: 'auto' as ThemeMode,
     showLabels: true,
     showArrows: false,
     showCategories: true,
@@ -97,48 +112,57 @@
 
   const summary = ref<Awaited<ReturnType<typeof fetchSummary>>['data'] | null>(null)
   let graphLoadRevision = 0
+  const hostDark = ref(false)
+  let stopTheme: (() => void) | undefined
+
+  const graphThemeOptions: Array<{ label: string; value: ThemeMode }> = [
+    { label: '自动', value: 'auto' },
+    { label: '明亮', value: 'light' },
+    { label: '暗黑', value: 'dark' },
+  ]
+
+  const graphDark = computed(() =>
+    visual.theme === 'auto' ? hostDark.value : visual.theme === 'dark',
+  )
+
+  function syncHostTheme() {
+    if (!themeRoot.value) return
+    hostDark.value = resolveDark(themeRoot.value, 'auto', systemPrefersDark())
+  }
 
   // ---------------------------------------------------------------------------
-  // UnoCSS class groups (light/dark aware)
+  // Halo semantic class groups: console chrome follows the host appearance,
+  // while the graph canvas follows the explicit graph theme option.
   // ---------------------------------------------------------------------------
 
   const panelClass = computed(() => [
-    'absolute bottom-3 right-3 top-3 z-[5] flex w-[264px] flex-col overflow-hidden rounded-[10px] border shadow-lg backdrop-blur-lg',
-    visual.dark
-      ? 'border-white/10 bg-neutral-900/90 shadow-black/40'
-      : 'border-slate-900/[0.08] bg-white/90 shadow-slate-900/[0.08]',
+    'absolute bottom-3 right-3 top-3 z-[5] flex w-[264px] flex-col overflow-hidden rounded-base border border-border bg-surface-elevated shadow-lg',
   ])
 
   // Vertical pill toolbar (Obsidian-style) holding stacked bare action icons.
   const pillClass = computed(() => [
-    'flex flex-col items-center gap-0.5 rounded-full border p-1 shadow-md backdrop-blur-md',
-    visual.dark
-      ? 'border-white/10 bg-neutral-900/90 shadow-black/30'
-      : 'border-slate-900/[0.08] bg-white/90 shadow-slate-900/10',
+    'flex flex-col items-center gap-0.5 rounded-full border border-border bg-surface-elevated p-1 shadow-md',
   ])
 
-  const sectionClass = computed(() => [
-    'border-t',
-    visual.dark ? 'border-white/[0.08]' : 'border-slate-900/[0.07]',
-  ])
+  const sectionClass = computed(() => ['border-t border-border'])
 
   const sectionHeaderClass = computed(() => [
-    'flex w-full cursor-pointer items-center gap-1.5 border-0 bg-transparent px-3 py-2.5 text-left text-[13px] font-semibold',
-    visual.dark ? 'text-gray-200' : 'text-gray-800',
+    'flex w-full cursor-pointer items-center gap-1.5 border-0 bg-transparent px-3 py-2.5 text-left text-[13px] font-semibold text-foreground',
   ])
 
   const sectionBodyClass = computed(() => [
-    'flex flex-col gap-2 px-3 pb-3 text-xs',
-    visual.dark ? 'text-gray-400' : 'text-gray-600',
+    'flex flex-col gap-2 px-3 pb-3 text-xs text-foreground-secondary',
   ])
 
   const emptyClass = computed(() => [
-    'absolute inset-0 z-[2] flex items-center justify-center',
-    visual.dark ? 'bg-neutral-800/90' : 'bg-white/90',
+    'absolute inset-0 z-[2] flex items-center justify-center bg-surface',
   ])
 
   function chevronClass(open: boolean) {
-    return ['h-3 w-3 text-gray-400 transition-transform duration-200', open ? 'rotate-90' : '']
+    return [
+      'h-3 w-3 text-foreground-subtle transition-transform duration-200',
+      open ? 'rotate-90' : '',
+    ]
   }
 
   // ---------------------------------------------------------------------------
@@ -282,12 +306,15 @@
   }
 
   onMounted(() => {
+    if (themeRoot.value) stopTheme = observeGraphTheme(themeRoot.value, syncHostTheme)
     load()
     loadFilterOptions()
     loadSummary()
   })
 
   onBeforeUnmount(() => {
+    stopTheme?.()
+    stopTheme = undefined
     if (pollTimer) {
       clearInterval(pollTimer)
     }
@@ -298,48 +325,48 @@
 </script>
 
 <template>
-  <div class="flex h-[calc(100vh-9rem)] flex-col">
-    <VAlert v-if="error" class="mx-3 mt-3 shrink-0" type="error" :title="error" :closable="false" />
+  <div ref="themeRoot" class="flex h-[calc(100vh-9rem)] flex-col">
+    <VAlert v-if="error" class="mx-3 mt-3 shrink-0" color="danger" :title="error" :closable="false" />
 
     <div class="relative min-h-[360px] flex-1 overflow-hidden">
-      <VLoading v-if="loading && !payload" class="absolute inset-0 z-[2] bg-gray-500/[0.12]" />
+      <VLoading v-if="loading && !payload" class="absolute inset-0 z-[2] bg-surface-muted" />
       <VEmpty v-else-if="payload && !payload.nodes.length" :class="emptyClass" title="暂无图谱数据"
         message="发布包含双链标签的文章后，这里会展示关系图谱。" />
-      <ObsidianGraphCanvas ref="canvasRef" :payload="payload" :dark="visual.dark" :show-labels="visual.showLabels"
+      <ObsidianGraphCanvas ref="canvasRef" :payload="payload" :dark="graphDark" :show-labels="visual.showLabels"
         :show-arrows="visual.showArrows" :show-categories="visual.showCategories" :show-tags="visual.showTags"
         :show-groups="visual.showGroups" :highlight="filters.keyword" :text-fade="textFade" :node-size="nodeSize"
         :line-thickness="lineThickness" :forces="forceOptions" @select="onSelect" />
       <div v-if="payload?.truncated"
-        class="absolute bottom-3 left-3 z-[3] rounded-md bg-[rgba(24,26,31,0.85)] px-2.5 py-1.5 text-xs text-[#ffc46b]">
+        class="absolute bottom-3 left-3 z-[3] rounded-base bg-warning-soft px-2.5 py-1.5 text-xs text-warning-strong">
         节点较多，已截断展示。可使用筛选或调大设置中的节点上限。
       </div>
 
       <div v-if="!panelOpen" class="absolute right-3 top-3 z-[5]" :class="pillClass">
-        <GraphActionIcon :label="!utils.permission.has(['plugin:obsidian-core:manage']) ? '刷新图谱' : reindexing ? '正在重建双链索引' : '重新索引并刷新图谱'" :dark="visual.dark" :disabled="reindexing"
+        <GraphActionIcon :label="!utils.permission.has(['plugin:obsidian-core:manage']) ? '刷新图谱' : reindexing ? '正在重建双链索引' : '重新索引并刷新图谱'" :disabled="reindexing"
           :busy="reindexing" bare @activate="reindex">
-          <IconRefreshLine :class="{ 'animate-spin': reindexing }" />
+          <IconRefreshLine :class="{ 'obsidian-core-refresh-spin': reindexing }" />
         </GraphActionIcon>
-        <GraphActionIcon label="图谱设置" :dark="visual.dark" :aria-expanded="panelOpen" bare @activate="panelOpen = true">
+        <GraphActionIcon label="图谱设置" :aria-expanded="panelOpen" bare @activate="panelOpen = true">
           <IconSettingsLine />
         </GraphActionIcon>
-        <GraphActionIcon label="放大图谱" :dark="visual.dark" bare @activate="enlarged = true">
+        <GraphActionIcon label="放大图谱" bare @activate="enlarged = true">
           <IconFullscreenLine />
         </GraphActionIcon>
-        <GraphActionIcon label="播放关系图谱生成动画" :dark="visual.dark" bare @activate="replay">
+        <GraphActionIcon label="播放关系图谱生成动画" bare @activate="replay">
           <WandMagicSparklesIcon />
         </GraphActionIcon>
       </div>
 
       <aside v-else :class="panelClass">
         <div class="flex items-center justify-end gap-1.5 px-2.5 pb-1 pt-2">
-          <GraphActionIcon :label="!utils.permission.has(['plugin:obsidian-core:manage']) ? '刷新图谱' : reindexing ? '正在重建双链索引' : '重新索引并刷新图谱'" :dark="visual.dark" :disabled="reindexing"
+          <GraphActionIcon :label="!utils.permission.has(['plugin:obsidian-core:manage']) ? '刷新图谱' : reindexing ? '正在重建双链索引' : '重新索引并刷新图谱'" :disabled="reindexing"
             :busy="reindexing" @activate="reindex">
-            <IconRefreshLine :class="{ 'animate-spin': reindexing }" />
+            <IconRefreshLine :class="{ 'obsidian-core-refresh-spin': reindexing }" />
           </GraphActionIcon>
-          <GraphActionIcon label="放大图谱" :dark="visual.dark" @activate="enlarged = true">
+          <GraphActionIcon label="放大图谱" @activate="enlarged = true">
             <IconFullscreenLine />
           </GraphActionIcon>
-          <GraphActionIcon label="收起面板" :dark="visual.dark" @activate="panelOpen = false">
+          <GraphActionIcon label="收起面板" @activate="panelOpen = false">
             <IconCloseLine />
           </GraphActionIcon>
         </div>
@@ -381,7 +408,7 @@
                 <VSwitch v-model="filters.expandParents" />
               </div>
               <button v-if="hasFilters" type="button"
-                class="cursor-pointer self-start border-0 bg-transparent p-0 text-xs text-[#4cc2ba] hover:underline"
+                class="cursor-pointer self-start border-0 bg-transparent p-0 text-xs text-primary-strong hover:underline"
                 @click="clearFilters">
                 清除筛选
               </button>
@@ -397,9 +424,15 @@
               <span>外观</span>
             </button>
             <div v-show="sections.display" :class="sectionBodyClass">
-              <div class="flex items-center justify-between gap-2">
-                <span>深色背景</span>
-                <VSwitch v-model="visual.dark" />
+              <div class="flex flex-col gap-1.5">
+                <span>图谱主题</span>
+                <VSegmentedControl
+                  v-model="visual.theme"
+                  :options="graphThemeOptions"
+                  size="sm"
+                  aria-label="图谱主题"
+                  block
+                />
               </div>
               <div class="flex items-center justify-between gap-2">
                 <span>箭头</span>
@@ -416,7 +449,7 @@
               <FormKit v-model="appearance.textFade" type="range" min="0" max="100" step="1" label="文本透明度" />
               <FormKit v-model="appearance.nodeSize" type="range" min="40" max="200" step="1" label="节点大小" />
               <FormKit v-model="appearance.lineThickness" type="range" min="30" max="250" step="1" label="连线粗细" />
-              <GraphActionIcon label="播放关系图谱生成动画" :dark="visual.dark" @activate="replay">
+              <GraphActionIcon label="播放关系图谱生成动画" @activate="replay">
                 <WandMagicSparklesIcon />
               </GraphActionIcon>
             </div>
@@ -441,13 +474,13 @@
       </aside>
 
       <div class="absolute bottom-3 z-[4]" :class="[pillClass, panelOpen ? 'right-[288px]' : 'right-3']">
-        <GraphActionIcon label="放大" :dark="visual.dark" bare @activate="zoom(1.25)">
+        <GraphActionIcon label="放大" bare @activate="zoom(1.25)">
           <IconAddLine />
         </GraphActionIcon>
-        <GraphActionIcon label="缩小" :dark="visual.dark" bare @activate="zoom(0.8)">
+        <GraphActionIcon label="缩小" bare @activate="zoom(0.8)">
           <IconSubtractLine />
         </GraphActionIcon>
-        <GraphActionIcon label="重置视图" :dark="visual.dark" bare @activate="resetView">
+        <GraphActionIcon label="重置视图" bare @activate="resetView">
           <IconRefreshLine />
         </GraphActionIcon>
       </div>
@@ -456,9 +489,9 @@
         @open-post="openPost" />
     </div>
 
-    <VModal :visible="enlarged" :width="1200" title="关系图谱" @close="enlarged = false">
+    <VModal v-model:visible="enlarged" :width="1200" title="关系图谱">
       <div class="relative h-[75vh] overflow-hidden rounded-lg">
-        <ObsidianGraphCanvas ref="modalCanvasRef" :payload="payload" :dark="visual.dark"
+        <ObsidianGraphCanvas ref="modalCanvasRef" :payload="payload" :dark="graphDark"
           :show-labels="visual.showLabels" :show-arrows="visual.showArrows" :show-categories="visual.showCategories"
           :show-tags="visual.showTags" :show-groups="visual.showGroups" :highlight="filters.keyword"
           :text-fade="textFade" :node-size="nodeSize" :line-thickness="lineThickness" :forces="forceOptions"
@@ -470,3 +503,16 @@
       @close="backlinksTarget = null" />
   </div>
 </template>
+
+<style scoped>
+@layer halo-plugins.obsidian-core {
+  .obsidian-core-refresh-spin {
+    animation: obsidian-core-refresh-spin 1s linear infinite;
+  }
+  @keyframes obsidian-core-refresh-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+}
+</style>

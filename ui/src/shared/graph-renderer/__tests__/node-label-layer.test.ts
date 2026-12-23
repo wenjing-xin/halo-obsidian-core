@@ -14,6 +14,7 @@ const context = {
   textAlign: '',
   textBaseline: '',
   fillStyle: '',
+  globalAlpha: 1,
 }
 const host = {
   getDimensions: () => ({ width: 800, height: 400 }),
@@ -22,7 +23,7 @@ const host = {
     x: data.x * 800,
     y: data.y * 400,
   })),
-  scaleSize: (size = 1) => size,
+  scaleSize: vi.fn((size = 1) => size),
   scheduleRender: vi.fn(),
 }
 const fonts = new EventTarget()
@@ -47,6 +48,7 @@ function node(label: string, overrides: Partial<NodeDisplayData> = {}): NodeDisp
 }
 beforeEach(() => {
   vi.clearAllMocks()
+  host.scaleSize.mockImplementation((size = 1) => size)
   nodes = new Map()
   container = document.createElement('div')
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
@@ -86,12 +88,58 @@ it('handles more distinct CJK glyphs than a single SDF atlas page', () => {
   expect(context.fillText).toHaveBeenCalledWith(text, 400, 208)
 })
 
-it('prioritizes focused titles over overlapping automatic labels and retains forced neighbors', () => {
+it('prioritizes the hovered title even over a larger related label, and avoids overlapping text', () => {
   nodes.set('normal', node('普通标题', { size: 8 }))
-  nodes.set('focus', node('悬浮标题', { labelVisibility: 'visible' }))
-  nodes.set('neighbor', node('关联标题', { labelVisibility: 'visible' }))
+  nodes.set('focus', node('悬浮标题', { labelVisibility: 'visible', size: 1 }))
+  nodes.set('neighbor', node('关联标题', { labelVisibility: 'visible', size: 8 }))
+  nodes.set('separate', node('独立邻居', { labelVisibility: 'visible', x: 0.8 }))
+  layer.draw(nodes.keys(), 'focus')
+  expect(context.fillText.mock.calls.map(([text]) => text)).toEqual(['悬浮标题', '独立邻居'])
+})
+
+it('allows labels that share a spatial cell when their measured rectangles do not overlap', () => {
+  nodes.set('left', node('A'))
+  nodes.set('right', node('B', { x: 0.55 }))
   layer.draw(nodes.keys())
-  expect(context.fillText.mock.calls.map(([text]) => text)).toEqual(['悬浮标题', '关联标题'])
+  expect(context.fillText.mock.calls.map(([text]) => text)).toEqual(['A', 'B'])
+})
+
+it('keeps the same automatic title visible across small force-layout size changes', () => {
+  nodes.set('first', node('标题甲', { size: 4.1 }))
+  nodes.set('second', node('标题乙', { size: 4 }))
+  layer.draw(nodes.keys())
+  expect(context.fillText.mock.calls.map(([text]) => text)).toEqual(['标题甲'])
+  context.fillText.mockClear()
+  nodes.get('second')!.size = 4.2
+  layer.draw(nodes.keys())
+  expect(context.fillText.mock.calls.map(([text]) => text)).toEqual(['标题甲'])
+})
+
+it('gradually fades small labels on zoom-out and uses hysteresis at the visibility threshold', () => {
+  const alphas: number[] = []
+  context.fillText.mockImplementation(() => {
+    alphas.push(context.globalAlpha)
+  })
+  nodes.set('post', node('标题'))
+  host.scaleSize.mockReturnValue(1.9)
+  layer.draw(nodes.keys())
+  expect(context.fillText).not.toHaveBeenCalled()
+  host.scaleSize.mockReturnValue(3.4)
+  layer.draw(nodes.keys())
+  host.scaleSize.mockReturnValue(2.6)
+  layer.draw(nodes.keys())
+  host.scaleSize.mockReturnValue(1.9)
+  layer.draw(nodes.keys())
+  expect(context.fillText).toHaveBeenCalledTimes(3)
+  expect(alphas[0]).toBe(1)
+  expect(alphas[1]).toBeLessThan(alphas[0]!)
+  expect(alphas[2]).toBeGreaterThan(0)
+  expect(alphas[2]).toBeLessThan(alphas[1]!)
+  expect(context.globalAlpha).toBe(1)
+  host.scaleSize.mockReturnValue(1.4)
+  layer.draw(nodes.keys())
+  expect(context.fillText).toHaveBeenCalledTimes(3)
+  context.fillText.mockReset()
 })
 
 it('skips hidden, growing, offscreen, tiny and empty labels', () => {

@@ -7,8 +7,8 @@
 import Graph from 'graphology'
 import Sigma from 'sigma'
 import { DEFAULT_PRIMITIVES } from 'sigma/primitives'
+import { extremityArrow } from 'sigma/rendering'
 import FA2LayoutSupervisor from 'graphology-layout-forceatlas2/worker'
-import type { ForceAtlas2Settings } from 'graphology-layout-forceatlas2'
 import type { Attributes } from 'graphology-types'
 import type { EdgeDisplayData, NodeDisplayData } from 'sigma/types'
 import { DEFAULT_STYLES } from 'sigma/types'
@@ -21,16 +21,17 @@ import {
 import type { EdgeType, GraphEdge, GraphNode, GraphPayload, NodeType } from './types'
 import { NodeLabelLayer } from './node-label-layer'
 
-export interface RendererForces {
-  /** FA2 gravity pulling nodes toward the center (0 - 1). */
-  center: number
-  /** FA2 scalingRatio: overall repulsion between nodes (0.5 - 8). */
-  repel: number
-  /** FA2 edgeWeightInfluence: attraction strength along links (0 - 2). */
-  link: number
-  /** Nominal link distance in px; larger values weaken edge weight (20 - 120). */
-  distance: number
-}
+import {
+  DEFAULT_FORCES,
+  buildGrowthOrder,
+  edgeWeight,
+  initialDiskPosition,
+  layoutRadius,
+  layoutSettings,
+  type RendererForces,
+} from './force-model'
+import { LayoutMotion } from './layout-motion'
+export type { RendererForces } from './force-model'
 
 export interface RendererOptions {
   dark: boolean
@@ -53,24 +54,13 @@ export interface RendererOptions {
   onViewportChange?: (transform: { x: number; y: number; k: number }) => void
 }
 
-const DEFAULT_FORCES: RendererForces = { center: 0.15, repel: 2.2, link: 1, distance: 55 }
-
 /** Patch type accepting partial forces for constructor/setData/setOptions. */
 export type RendererOptionsInput = Partial<Omit<RendererOptions, 'forces'>> & {
   forces?: Partial<RendererForces>
 }
 
 const SETTLE_MS = 5500
-const RESETTLE_MS = 1800
-const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5))
-
-/**
- * World-unit link distance the node radius curve was designed for. FA2's
- * equilibrium link distance (sqrt(scalingRatio * m1 * m2 / weight)) can be as
- * low as a few units on small graphs, so raw radii would dwarf the layout;
- * sizes are rescaled by measuredAvgLink / NODE_SCALE_TARGET every frame.
- */
-const NODE_SCALE_TARGET = 150
+const RESETTLE_MS = 3200
 
 interface NodeAttrs extends Attributes {
   x: number
@@ -85,7 +75,7 @@ interface NodeAttrs extends Attributes {
 
 interface EdgeAttrs extends Attributes {
   edgeType: EdgeType
-  weight: number
+  parallelCount: number
 }
 
 type GraphT = Graph<NodeAttrs, EdgeAttrs>
@@ -93,12 +83,6 @@ type GraphT = Graph<NodeAttrs, EdgeAttrs>
 function nodeRadius(node: GraphNode): number {
   if (node.broken) return 2.2
   return 2.6 + Math.min(5, Math.sqrt(Math.max(0, node.degree)) * 0.85)
-}
-
-function initialPosition(index: number, count: number): { x: number; y: number } {
-  const radius = Math.max(45, Math.sqrt(count) * 9) * Math.sqrt((index + 0.5) / count)
-  const angle = index * GOLDEN_ANGLE
-  return { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius }
 }
 
 function hexToRgb(color: string): { r: number; g: number; b: number } | null {
@@ -154,9 +138,9 @@ export class GraphRenderer {
 
   private growthQueue: string[] = []
 
-  private gentleLayout = false
+  private motion = new LayoutMotion()
 
-  private draggedNodes = new Set<string>()
+  private inLayoutBatch = false
 
   private frameHandle: number | null = null
 
@@ -194,11 +178,6 @@ export class GraphRenderer {
 
   private edgeGrowthTarget = new Map<string, number>()
 
-  /** Node size factor derived from the current average link distance. */
-  private autoScale = 1
-
-  private lastScaleCheck = 0
-
   private resizeObserver: ResizeObserver | null = null
 
   constructor(container: HTMLElement, options: RendererOptionsInput = {}) {
@@ -227,14 +206,12 @@ export class GraphRenderer {
       allowSelfLoops: false,
       type: 'directed',
     })
-    // FA2 writes coordinates back on every iteration; keep node sizes
-    // proportional to the live average link distance (throttled).
     this.graph.on('eachNodeAttributesUpdated', () => {
+      if (!this.inLayoutBatch) return
       const now = performance.now()
-      if (now - this.lastScaleCheck > 150) {
-        this.lastScaleCheck = now
-        this.updateAutoScale()
-      }
+      this.motion.endBatch(now)
+      this.inLayoutBatch = false
+      if (this.motion.isSettled(now)) this.layout?.stop()
     })
 
     this.sigma = new Sigma(this.graph, this.container, {
@@ -253,6 +230,12 @@ export class GraphRenderer {
       },
       primitives: {
         ...DEFAULT_PRIMITIVES,
+        edges: {
+          ...DEFAULT_PRIMITIVES.edges,
+          extremities: [extremityArrow()],
+          defaultHead: 'none',
+          defaultTail: 'none',
+        },
         nodes: {
           ...DEFAULT_PRIMITIVES.nodes,
 
@@ -278,7 +261,9 @@ export class GraphRenderer {
         labelDensity: 0.7,
         labelGridCellSize: 90,
         labelRenderedSizeThreshold: 2,
-        stagePadding: 30,
+        stagePadding: 32,
+        itemSizesReference: 'screen',
+        minEdgeThickness: 0.4,
         minCameraRatio: 0.08,
         maxCameraRatio: 10,
         // The host can transiently be 0-sized (theme layout settling); never
@@ -304,10 +289,12 @@ export class GraphRenderer {
     this.labels = new NodeLabelLayer(this.sigma, this.container, (key) =>
       this.graph.getNodeAttribute(key, 'label'),
     )
-    this.sigma.on('afterRender', () => this.labels.draw(this.graph.nodes()))
+    this.sigma.on('afterRender', () => this.labels.draw(this.graph.nodes(), this.focusKey()))
 
     this.sigma.on('enterNode', ({ node }) => this.setFocus(node))
-    this.sigma.on('leaveNode', () => this.setFocus(null))
+    this.sigma.on('leaveNode', () => {
+      if (!this.motion.dragging) this.setFocus(null)
+    })
     this.sigma.on('clickNode', ({ node }) => {
       this.selectedKey = node
       this.opts.onSelect(this.graph.getNodeAttribute(node, 'ref') ?? null)
@@ -318,31 +305,26 @@ export class GraphRenderer {
       this.opts.onSelect(null)
       this.setFocus(null)
     })
-    this.sigma.on('nodeDragStart', ({ allDraggedNodes }) => {
-      if (this.settleTimer) {
-        clearTimeout(this.settleTimer)
-        this.settleTimer = null
+    this.sigma.on('nodeDragStart', ({ node, allDraggedNodes }) => {
+      if (this.settleTimer) clearTimeout(this.settleTimer)
+      this.settleTimer = null
+      this.syncMotionPositions()
+      for (const key of allDraggedNodes) {
+        if (this.graph.hasNode(key)) this.motion.pin(key, this.graph.getNodeAttributes(key))
       }
-      for (const node of allDraggedNodes) {
-        if (this.graph.hasNode(node)) this.graph.setNodeAttribute(node, 'fixed', true)
+      this.setFocus(node ?? allDraggedNodes[0] ?? null)
+      this.restartLayout(RESETTLE_MS)
+    })
+    this.sigma.on('nodeDrag', ({ allDraggedNodes }) => {
+      for (const key of allDraggedNodes) {
+        if (this.graph.hasNode(key)) this.motion.pin(key, this.graph.getNodeAttributes(key))
       }
-      this.layout?.stop()
     })
     this.sigma.on('nodeDragEnd', ({ allDraggedNodes }) => {
-      for (const node of allDraggedNodes) {
-        if (this.graph.hasNode(node)) {
-          this.graph.setNodeAttribute(node, 'fixed', true)
-          this.draggedNodes.add(node)
-        }
-      }
-      this.gentleLayout = false
-      if (this.layout) {
-        ;(this.layout as unknown as { settings: ForceAtlas2Settings }).settings = this.fa2Settings()
-      }
-      if (this.layout && !this.layout.isRunning()) {
-        this.layout.start()
-        this.scheduleSettle(RESETTLE_MS)
-      }
+      for (const key of allDraggedNodes) this.motion.unpin(key)
+      this.motion.reheat(RESETTLE_MS, performance.now())
+      this.scheduleSettle(RESETTLE_MS)
+      this.setFocus(null)
     })
 
     this.container.tabIndex = 0
@@ -381,9 +363,7 @@ export class GraphRenderer {
       return
     }
     this.labels.clearMeasurements()
-    if (this.settleTimer) clearTimeout(this.settleTimer)
-    this.settleTimer = null
-    this.layout?.stop()
+    const previousForces = this.opts.forces
     this.opts = {
       ...this.opts,
       ...partialOpts,
@@ -412,7 +392,7 @@ export class GraphRenderer {
     const initialPositions = new Map(
       [...nodes]
         .sort((left, right) => right.degree - left.degree || left.id.localeCompare(right.id))
-        .map((node, index) => [node.id, initialPosition(index, nodes.length)]),
+        .map((node, index) => [node.id, initialDiskPosition(index, nodes.length)]),
     )
     const seenPairs = new Set<string>()
     const edgesById = new Map<string, GraphEdge>()
@@ -428,6 +408,36 @@ export class GraphRenderer {
       edgesById.set(edge.id, edge)
     }
 
+    const topologyChanged =
+      this.graph.order !== nodeIds.size ||
+      this.graph.size !== edgesById.size ||
+      [...nodeIds].some((key) => !this.graph.hasNode(key)) ||
+      [...edgesById].some(
+        ([key, edge]) =>
+          !this.graph.hasEdge(key) ||
+          this.graph.source(key) !== edge.source ||
+          this.graph.target(key) !== edge.target ||
+          this.graph.getEdgeAttribute(key, 'edgeType') !== edge.type,
+      )
+    const forcesChanged = Object.keys(DEFAULT_FORCES).some(
+      (key) =>
+        previousForces[key as keyof RendererForces] !==
+        this.opts.forces[key as keyof RendererForces],
+    )
+    if (topologyChanged) {
+      // Kill before modifying topology so the old supervisor cannot queue a respawn.
+      this.layout?.kill()
+      this.layout = null
+      if (this.settleTimer) clearTimeout(this.settleTimer)
+      this.settleTimer = null
+    }
+    const pairCounts = new Map<string, number>()
+    const pairKey = (source: string, target: string) => JSON.stringify([source, target].sort())
+    for (const edge of edgesById.values()) {
+      const key = pairKey(edge.source, edge.target)
+      pairCounts.set(key, (pairCounts.get(key) ?? 0) + 1)
+    }
+
     // Drop nodes that left the payload; surviving nodes keep their positions.
     const toDrop: string[] = []
     this.graph.forEachNode((key) => {
@@ -437,10 +447,14 @@ export class GraphRenderer {
     })
     for (const key of toDrop) {
       this.graph.dropNode(key)
-      this.draggedNodes.delete(key)
     }
     for (const edgeKey of [...this.graph.edges()]) {
-      if (!edgesById.has(edgeKey)) {
+      const edge = edgesById.get(edgeKey)
+      if (
+        !edge ||
+        this.graph.source(edgeKey) !== edge.source ||
+        this.graph.target(edgeKey) !== edge.target
+      ) {
         this.graph.dropEdge(edgeKey)
       }
     }
@@ -451,6 +465,8 @@ export class GraphRenderer {
         label: node.title,
         baseColor: node.color || '',
         baseSize: nodeRadius(node),
+        // Physical collision radius is independent of the user-facing circle size.
+        size: 1,
         nodeType: node.type,
         broken: !!node.broken,
         ref: node,
@@ -458,7 +474,7 @@ export class GraphRenderer {
       if (this.graph.hasNode(node.id)) {
         this.graph.mergeNodeAttributes(node.id, attrs)
       } else {
-        const point = initialPositions.get(node.id) ?? initialPosition(index, nodes.length)
+        const point = initialPositions.get(node.id) ?? initialDiskPosition(index, nodes.length)
         this.graph.addNode(node.id, {
           ...attrs,
           ...point,
@@ -471,7 +487,7 @@ export class GraphRenderer {
     for (const [id, edge] of edgesById) {
       const attrs: EdgeAttrs = {
         edgeType: edge.type,
-        weight: edge.type === 'taxonomy' ? 1.2 : 1,
+        parallelCount: pairCounts.get(pairKey(edge.source, edge.target)) ?? 1,
       }
       if (!this.graph.hasEdge(id)) {
         this.graph.addEdgeWithKey(id, edge.source, edge.target, attrs)
@@ -508,8 +524,14 @@ export class GraphRenderer {
     this.setFocus(this.hoverKey)
     this.revealEligibleEdges()
     this.enqueueGrowth(addedNodes)
-    this.updateAutoScale()
-    this.restartLayout(this.graph.order > 0 ? SETTLE_MS : 0, true)
+    if (topologyChanged) {
+      this.syncMotionPositions()
+      this.fitLayoutFrame(true)
+      this.restartLayout(SETTLE_MS)
+    } else if (forcesChanged) {
+      this.restartLayout(RESETTLE_MS)
+    }
+    this.sigma.refresh()
   }
 
   /**
@@ -523,9 +545,6 @@ export class GraphRenderer {
         partialOpts.forces?.[key] !== undefined &&
         partialOpts.forces[key] !== this.opts.forces[key],
     )
-    const distanceChanged =
-      partialOpts.forces?.distance !== undefined &&
-      partialOpts.forces.distance !== this.opts.forces.distance
     this.opts = {
       ...this.opts,
       ...partialOpts,
@@ -534,7 +553,7 @@ export class GraphRenderer {
     this.theme = { ...(this.opts.dark ? OBSIDIAN_THEME : OBSIDIAN_LIGHT_THEME), ...this.opts.theme }
     this.container.style.background = this.theme.background
     if (forcesChanged) {
-      this.applyForces(distanceChanged)
+      this.restartLayout(RESETTLE_MS)
     }
     this.sigma.refresh()
   }
@@ -555,6 +574,7 @@ export class GraphRenderer {
   }
 
   resetViewport(): void {
+    this.fitLayoutFrame(false)
     void this.sigma.getCamera().reset({ duration: 300 })
   }
 
@@ -563,19 +583,11 @@ export class GraphRenderer {
     if (this.destroyed || this.graph.order === 0) {
       return
     }
-    const nodes = this.graph
-      .nodes()
-      .sort(
-        (left, right) =>
-          this.graph.degree(right) - this.graph.degree(left) || left.localeCompare(right),
-      )
-    const nodeIndexes = new Map(nodes.map((key, index) => [key, index]))
-    this.graph.updateEachNodeAttributes((key, attrs) => {
-      const point = initialPosition(nodeIndexes.get(key) ?? 0, nodes.length)
-      attrs.x = point.x
-      attrs.y = point.y
-      return attrs
-    })
+    const nodes = buildGrowthOrder(
+      this.graph.nodes(),
+      (key) => this.graph.neighbors(key),
+      (key) => this.graph.degree(key),
+    )
     this.clearGrowthTimer()
     this.growthQueue = []
     for (const key of nodes) {
@@ -588,8 +600,8 @@ export class GraphRenderer {
       this.edgeGrowthTarget.set(key, 0)
     })
     this.revealNextNode()
-    void this.sigma.getCamera().reset({ duration: 300 })
-    this.restartLayout(SETTLE_MS, true)
+    this.syncMotionPositions()
+    this.restartLayout(SETTLE_MS)
   }
 
   private onKeyDown = (event: KeyboardEvent): void => {
@@ -634,102 +646,78 @@ export class GraphRenderer {
   // ForceAtlas2 layout
   // ---------------------------------------------------------------------------
 
-  private fa2Settings(gentle = false) {
-    const f = this.opts.forces
-    return {
-      adjustSizes: false,
-      barnesHutOptimize: this.graph.order > 60,
-      barnesHutTheta: 0.6,
-      edgeWeightInfluence: f.link,
-      gravity: f.center,
-      linLogMode: false,
-      outboundAttractionDistribution: false,
-      scalingRatio: f.repel,
-      // The initial coordinates already form a stable disk; a slower intro
-      // lets links settle without the first-frame burst of random motion.
-      slowDown: gentle ? 8 : 5,
-      strongGravityMode: false,
-    }
+  private syncMotionPositions(): void {
+    this.motion.reset(
+      this.graph.nodes().map((key) => [key, this.graph.getNodeAttributes(key)] as const),
+    )
   }
 
-  private weightMultiplier(): number {
-    return 55 / Math.max(this.opts.forces.distance, 10)
+  /** Freeze the world extent during simulation/drag, so physics never zooms the camera. */
+  private fitLayoutFrame(intro: boolean): void {
+    let minX = Infinity,
+      maxX = -Infinity,
+      minY = Infinity,
+      maxY = -Infinity
+    this.graph.forEachNode((_key, { x, y }) => {
+      minX = Math.min(minX, x)
+      maxX = Math.max(maxX, x)
+      minY = Math.min(minY, y)
+      maxY = Math.max(maxY, y)
+    })
+    const cx = Number.isFinite(minX) ? (minX + maxX) / 2 : 0
+    const cy = Number.isFinite(minY) ? (minY + maxY) / 2 : 0
+    const half =
+      Math.max(
+        24,
+        (maxX - minX) / 2 || 0,
+        (maxY - minY) / 2 || 0,
+        intro ? layoutRadius(this.graph.order) : 0,
+      ) * 1.15
+    this.sigma.setCustomBBox({ x: [cx - half, cx + half], y: [cy - half, cy + half] })
+    this.sigma.refresh()
   }
 
-  private restartLayout(settleMs: number, gentle = false): void {
+  private restartLayout(duration: number): void {
     if (this.settleTimer) clearTimeout(this.settleTimer)
     this.settleTimer = null
     this.layout?.kill()
     this.layout = null
-    this.gentleLayout = gentle
-    if (this.graph.order === 0 || this.destroyed) {
-      return
-    }
+    this.inLayoutBatch = false
+    if (this.graph.order < 2 || this.destroyed) return
+    this.motion.reheat(duration, performance.now())
     this.layout = new FA2LayoutSupervisor<NodeAttrs, EdgeAttrs>(this.graph, {
-      settings: this.fa2Settings(gentle),
+      settings: layoutSettings(this.opts.forces, this.graph.order),
       getEdgeWeight: (_edge, attrs) =>
-        ((attrs as EdgeAttrs | undefined)?.weight ?? 1) * this.weightMultiplier(),
+        edgeWeight(this.opts.forces, attrs.edgeType, attrs.parallelCount),
+      outputReducer: (key: string, attrs: NodeAttrs) => {
+        if (!this.inLayoutBatch) {
+          this.motion.beginBatch(performance.now(), this.opts.forces.distance)
+          this.inLayoutBatch = true
+        }
+        return { ...attrs, ...this.motion.accept(key, attrs) }
+      },
     })
     this.layout.start()
-    if (settleMs > 0) {
-      this.scheduleSettle(settleMs)
-    }
-  }
-
-  private applyForces(distanceChanged: boolean): void {
-    if (!this.layout && this.graph.order > 0) {
-      this.restartLayout(RESETTLE_MS, this.gentleLayout)
-      return
-    }
-    if (!this.layout) {
-      return
-    }
-    if (distanceChanged) {
-      // Edge weights are baked into the worker matrices at spawn time, so a
-      // distance change requires a respawn; positions carry over seamlessly.
-      this.restartLayout(RESETTLE_MS, this.gentleLayout)
-      return
-    }
-    // gravity / scalingRatio / edgeWeightInfluence are sent to the worker on
-    // every iteration, so mutating settings updates the simulation live.
-    ;(this.layout as unknown as { settings: ForceAtlas2Settings }).settings = this.fa2Settings(
-      this.gentleLayout,
-    )
-    this.sigma.refresh()
-    if (this.layout.isRunning()) {
-      this.scheduleSettle(RESETTLE_MS)
-    } else {
-      this.layout.start()
-      this.scheduleSettle(RESETTLE_MS)
-    }
+    this.scheduleSettle(duration)
   }
 
   private scheduleSettle(ms: number): void {
-    if (this.settleTimer) {
-      clearTimeout(this.settleTimer)
-    }
+    if (this.settleTimer) clearTimeout(this.settleTimer)
     this.settleTimer = setTimeout(() => {
-      this.layout?.stop()
       this.settleTimer = null
-      this.gentleLayout = false
-      for (const node of this.draggedNodes) {
-        if (this.graph.hasNode(node)) this.graph.setNodeAttribute(node, 'fixed', false)
-      }
-      this.draggedNodes.clear()
-      this.updateAutoScale()
+      if (this.motion.dragging) return
+      this.layout?.stop()
     }, ms)
   }
 
   private enqueueGrowth(nodes: string[]): void {
     if (nodes.length === 0) return
-    this.growthQueue.push(
-      ...nodes
-        .filter((key) => !this.growthQueue.includes(key))
-        .sort(
-          (left, right) =>
-            this.graph.degree(right) - this.graph.degree(left) || left.localeCompare(right),
-        ),
-    )
+    const pending = new Set([...this.growthQueue, ...nodes])
+    this.growthQueue = buildGrowthOrder(
+      this.graph.nodes(),
+      (key) => this.graph.neighbors(key),
+      (key) => this.graph.degree(key),
+    ).filter((key) => pending.has(key))
     if (!this.growthTimer) this.revealNextNode()
   }
 
@@ -795,7 +783,7 @@ export class GraphRenderer {
     this.graph.forEachNode((key2) => {
       const related = !focus || key2 === focus || this.focusNeighbors.has(key2)
       this.nodeDimTarget.set(key2, related ? 0 : 1)
-      this.nodeScaleTarget.set(key2, key2 === focus ? 1.25 : focus && related ? 1.06 : 1)
+      this.nodeScaleTarget.set(key2, key2 === focus ? 1.12 : 1)
     })
     this.graph.forEachEdge((key2, _attrs, source, target) => {
       const connected = !!focus && (source === focus || target === focus)
@@ -845,36 +833,6 @@ export class GraphRenderer {
   // Reducers: translate tween state + options into per-frame display data
   // ---------------------------------------------------------------------------
 
-  /**
-   * Rescale node sizes so they stay proportional to the live average link
-   * distance instead of the absolute FA2 coordinate scale, which collapses to
-   * a few world units on small graphs and balloons on dense ones.
-   */
-  private updateAutoScale(): void {
-    if (this.graph.size === 0) {
-      this.autoScale = 1
-      return
-    }
-    let sum = 0
-    let count = 0
-    this.graph.forEachEdge((_key, _attrs, source, target) => {
-      const sx = this.graph.getNodeAttribute(source, 'x')
-      const sy = this.graph.getNodeAttribute(source, 'y')
-      const tx = this.graph.getNodeAttribute(target, 'x')
-      const ty = this.graph.getNodeAttribute(target, 'y')
-      const length = Math.hypot(sx - tx, sy - ty)
-      if (Number.isFinite(length) && length > 0) {
-        sum += length
-        count += 1
-      }
-    })
-    if (count === 0) {
-      return
-    }
-    const scale = sum / count / NODE_SCALE_TARGET
-    this.autoScale = Math.min(4, Math.max(0.005, scale))
-  }
-
   private reduceNode(key: string, data: NodeDisplayData): Partial<NodeDisplayData> {
     const attrs = this.graph.getNodeAttributes(key)
     const theme = this.theme
@@ -888,7 +846,7 @@ export class GraphRenderer {
     // Keep titles in graph attributes, not Sigma's GPU label data.
     out.label = null
 
-    out.size = attrs.baseSize * this.opts.nodeSize * scale * this.autoScale * growth
+    out.size = attrs.baseSize * this.opts.nodeSize * scale * growth
 
     let color = attrs.broken
       ? theme.brokenColor
@@ -951,17 +909,12 @@ export class GraphRenderer {
       out.color = color
     }
 
-    const size =
-      (isTaxonomy ? 0.5 : 0.8) *
-      this.opts.lineThickness *
-      (1 + active * 0.15) *
-      this.autoScale *
-      growth
+    const size = (isTaxonomy ? 0.5 : 0.8) * this.opts.lineThickness * (1 + active * 0.15) * growth
     if (Math.abs(size - data.size) > 0.001) {
       out.size = size
     }
 
-    const head = this.opts.showArrows && !isTaxonomy ? 'arrow' : undefined
+    const head = this.opts.showArrows && !isTaxonomy ? 'arrow' : 'none'
     if (head !== data.head) {
       out.head = head
     }
